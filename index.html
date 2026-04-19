@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IAMクエスト ～大魔王三好を倒せ～</title>
+<meta name="description" content="AWS IAM の Role と Policy を実際に書いて学ぶ、ドラクエ風学習RPG。" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<div id="title-screen" class="screen active">
+  <div class="title-wrap">
+    <h1 class="title-main">IAMクエスト</h1>
+    <h2 class="title-sub">～ 大魔王 三好 を倒せ ～</h2>
+    <p class="title-desc">
+      相手は 41歳・超絶わがままな同僚。<br>
+      AWS IAM の <em>Role</em> と <em>Policy</em> を実際に書いて、<br>
+      息のかかった部下どもの無理難題をねじ伏せろ。
+    </p>
+    <div class="title-menu">
+      <button class="cmd" id="btn-new-game">はじめから</button>
+      <button class="cmd" id="btn-continue">つづきから</button>
+      <button class="cmd" id="btn-about">このゲームについて</button>
+    </div>
+    <p class="title-foot">JSONを書くよ / 本物の AWS 仕様準拠 / 公式ドキュメントへのリンクあり</p>
+  </div>
+</div>
+
+<div id="game-screen" class="screen">
+  <header class="hud">
+    <div class="hud-left">
+      <span class="hud-label">ぼうけんしゃ Lv<span id="hero-level">1</span></span>
+      <span class="hud-xp">EXP <span id="hero-xp">0</span></span>
+    </div>
+    <div class="hud-right">
+      <button class="hud-btn" id="btn-skills">スキル</button>
+      <button class="hud-btn" id="btn-codex">じてん</button>
+      <button class="hud-btn" id="btn-save">セーブ</button>
+      <button class="hud-btn" id="btn-title">タイトルへ</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="scene">
+      <div class="scene-bg" id="scene-bg">
+        <div class="enemy" id="enemy">
+          <div class="enemy-sprite" id="enemy-sprite">👾</div>
+          <div class="enemy-name" id="enemy-name">？？？</div>
+        </div>
+        <div class="quest-badge">
+          <div class="quest-label">クエスト</div>
+          <div class="quest-num" id="quest-num">1</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dq-window msg-window">
+      <p class="msg-title" id="msg-title"></p>
+      <p class="msg-text" id="msg-text"></p>
+      <button class="msg-next" id="msg-next" aria-label="次へ">▼</button>
+    </section>
+
+    <section class="dq-window cmd-window" id="cmd-window">
+      <ul class="cmd-list" id="cmd-list"></ul>
+    </section>
+  </main>
+</div>
+
+<!-- ポリシーエディタ -->
+<div class="overlay" id="overlay-editor">
+  <div class="panel">
+    <header class="panel-header">
+      <h3>📜 ポリシーを編纂する</h3>
+      <button class="panel-close" data-close="overlay-editor">×</button>
+    </header>
+    <p class="panel-lead" id="editor-lead">選んだ「巻物」を編集して提出できる。自分で書き直してもOK。</p>
+    <div class="editor-split">
+      <div class="editor-col">
+        <label class="editor-label">ポリシー (JSON)</label>
+        <textarea id="policy-editor" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+      </div>
+      <div class="editor-col">
+        <label class="editor-label">判定結果</label>
+        <div class="editor-feedback" id="editor-feedback">
+          <p class="hint-placeholder">「提出する」を押すと、ここに結果が出る。</p>
+        </div>
+      </div>
+    </div>
+    <div class="panel-actions">
+      <button class="cmd" id="btn-submit">提出する</button>
+      <button class="cmd ghost" id="btn-format">整形する</button>
+      <button class="cmd ghost" id="btn-reset-choice">選んだ巻物に戻す</button>
+    </div>
+  </div>
+</div>
+
+<!-- 選択肢一覧 -->
+<div class="overlay" id="overlay-choices">
+  <div class="panel">
+    <header class="panel-header">
+      <h3>🗞 手元の巻物（候補ポリシー）</h3>
+      <button class="panel-close" data-close="overlay-choices">×</button>
+    </header>
+    <p class="panel-lead">全部の巻物が「正解」ではない。何が過不足か、よく読んで選べ。</p>
+    <div class="choice-list" id="choice-list"></div>
+  </div>
+</div>
+
+<!-- ヒント -->
+<div class="overlay" id="overlay-hints">
+  <div class="panel small">
+    <header class="panel-header">
+      <h3>💡 ヒント</h3>
+      <button class="panel-close" data-close="overlay-hints">×</button>
+    </header>
+    <ol class="hint-list" id="hint-list"></ol>
+    <button class="cmd" id="btn-hint-next">ヒントを１つ もらう</button>
+  </div>
+</div>
+
+<!-- スキルツリー -->
+<div class="overlay" id="overlay-skills">
+  <div class="panel">
+    <header class="panel-header">
+      <h3>🪄 スキル</h3>
+      <button class="panel-close" data-close="overlay-skills">×</button>
+    </header>
+    <p class="panel-lead">クエストをクリアすると、関連スキルがLvアップする。</p>
+    <ul class="skill-list" id="skill-list"></ul>
+  </div>
+</div>
+
+<!-- じてん (Codex) -->
+<div class="overlay" id="overlay-codex">
+  <div class="panel">
+    <header class="panel-header">
+      <h3>📚 IAMじてん（これまでに覚えた知識）</h3>
+      <button class="panel-close" data-close="overlay-codex">×</button>
+    </header>
+    <div class="codex-body" id="codex-body"></div>
+  </div>
+</div>
+
+<!-- クリア時モーダル -->
+<div class="overlay" id="overlay-result">
+  <div class="panel small">
+    <header class="panel-header">
+      <h3 id="result-title">⚔ けっか</h3>
+    </header>
+    <div class="result-body" id="result-body"></div>
+    <div class="panel-actions">
+      <button class="cmd" id="btn-result-next">▶ すすむ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ABOUT -->
+<div class="overlay" id="overlay-about">
+  <div class="panel">
+    <header class="panel-header">
+      <h3>ℹ このゲームについて</h3>
+      <button class="panel-close" data-close="overlay-about">×</button>
+    </header>
+    <div class="about-body">
+      <p>
+        本ゲームは AWS IAM の Role / Policy を実地で学ぶための学習サイトです。
+        すべての IAM 仕様は <strong>公式ドキュメント</strong>に準拠しています。
+      </p>
+      <ul>
+        <li>IAMポリシー言語バージョンは <code>2012-10-17</code>（現行・最新）を使用。</li>
+        <li>各クエストの「まなびのしょ」に AWS 公式ドキュメントのリンクがあります。必ず一次情報で裏どりしてください。</li>
+        <li>本サイトの情報は正確を期していますが、AWS サービスの仕様は更新されます。実務で使う前に最新の AWS ドキュメントで確認してください。</li>
+        <li>セーブデータはブラウザの localStorage に保存されます（サーバ送信は一切なし）。</li>
+      </ul>
+      <h4>主な参考ドキュメント</h4>
+      <ul class="doc-list">
+        <li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies.html" target="_blank" rel="noopener">IAM JSON policy reference</a></li>
+        <li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements.html" target="_blank" rel="noopener">IAM JSON policy elements</a></li>
+        <li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html" target="_blank" rel="noopener">AWS global condition context keys</a></li>
+        <li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html" target="_blank" rel="noopener">Condition operators</a></li>
+        <li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html" target="_blank" rel="noopener">Policy evaluation logic</a></li>
+        <li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html" target="_blank" rel="noopener">Permissions boundaries</a></li>
+        <li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_terms-and-concepts.html" target="_blank" rel="noopener">IAM roles terms and concepts</a></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<footer class="globalfoot">
+  IAMクエスト · 公式 AWS ドキュメント準拠 · 本ゲームは Amazon Web Services, Inc. とは無関係の学習用ファンプロジェクトです。
+</footer>
+
+<script src="js/skills.js"></script>
+<script src="js/validator.js"></script>
+<script src="js/quests.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
